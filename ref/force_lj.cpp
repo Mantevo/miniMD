@@ -220,9 +220,10 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
 #endif
     for(int k = 0; k < numneighs; k++) {
       const int j = neighs[k];
-      const MMD_float delx = xtmp - x[j * PAD + 0];
-      const MMD_float dely = ytmp - x[j * PAD + 1];
-      const MMD_float delz = ztmp - x[j * PAD + 2];
+      const int jp = j * PAD;
+      const MMD_float delx = xtmp - x[jp + 0];
+      const MMD_float dely = ytmp - x[jp + 1];
+      const MMD_float delz = ztmp - x[jp + 2];
       const int type_j = type[j];
       const MMD_float rsq = delx * delx + dely * dely + delz * delz;
       const int type_ij = type_i*ntypes+type_j;
@@ -237,9 +238,9 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
         fiz += delz * force;
 
         if(GHOST_NEWTON || j < nlocal) {
-          f[j * PAD + 0] -= delx * force;
-          f[j * PAD + 1] -= dely * force;
-          f[j * PAD + 2] -= delz * force;
+          f[jp + 0] -= delx * force;
+          f[jp + 1] -= dely * force;
+          f[jp + 2] -= delz * force;
         }
 
         if(EVFLAG) {
