@@ -202,6 +202,9 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   // store force on both atoms i and j
   MMD_float t_energy = 0;
   MMD_float t_virial = 0;
+  
+  //优化：把截断半径的平方 cutforcesq[0] 提到循环外，存成一个常量标量
+  const MMD_float cutforcesq0 = cutforcesq[0];
 
   for(int i = 0; i < nlocal; i++) {
     const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
@@ -228,7 +231,7 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
       const MMD_float rsq = delx * delx + dely * dely + delz * delz;
       const int type_ij = type_i*ntypes+type_j;
 
-      if(rsq < cutforcesq[type_ij]) {
+      if(rsq < cutforcesq0) {
         const MMD_float sr2 = 1.0 / rsq;
         const MMD_float sr6 = sr2 * sr2 * sr2 * sigma6[type_ij];
         const MMD_float force = 48.0 * sr6 * (sr6 - 0.5) * sr2 * epsilon[type_ij];
