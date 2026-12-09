@@ -224,10 +224,6 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
     for(int k = 0; k < numneighs; k++) {
       const int j = neighs[k];
       const int jp = j * PAD;
-
-      //Round 5:prefetch des coordonnees du voisin k+8 (distance 8 a tester)
-      if(k + 8 < numneighs)
-        __builtin_prefetch(&x[neighs[k + 8] * PAD], 0, 3);
       const MMD_float delx = xtmp - x[jp + 0];
       const MMD_float dely = ytmp - x[jp + 1];
       const MMD_float delz = ztmp - x[jp + 2];
