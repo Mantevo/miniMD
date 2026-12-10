@@ -13,7 +13,7 @@ PAD4 ?= yes
 # System-specific settings
 
 CC =		mpicxx
-CCFLAGS =	-O3 -fno-math-errno -DMPICH_IGNORE_CXX_SEEK -fopenmp -DNOCHUNK
+CCFLAGS =	-O3 -fno-math-errno -ffast-math -DMPICH_IGNORE_CXX_SEEK -fopenmp -DNOCHUNK
 LINK =		mpicxx 
 LINKFLAGS =	-O3 -fopenmp
 USRLIB = 	
