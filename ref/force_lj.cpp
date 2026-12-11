@@ -227,6 +227,8 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
 #ifdef USE_SIMD
     #pragma simd reduction (+: fix,fiy,fiz)
 #endif
+    //Round 14 : deroulage de la boucle interne par 4
+    #pragma GCC unroll 4
     for(int k = 0; k < numneighs; k++) {
       const int j = neighs[k];
       const int jp = j * PAD;
