@@ -6,13 +6,14 @@ SHELL = /bin/sh
 
 AVX ?= yes
 SIMD ?= yes
+PAD4 ?= yes
 
 #.IGNORE:
 
 # System-specific settings
 
 CC =		mpicxx
-CCFLAGS =	-Ofast -g -march=native -mprefer-vector-width=512 -funroll-loops -fno-inline-functions -fno-omit-frame-pointer -DMPICH_IGNORE_CXX_SEEK -fopenmp -DNOCHUNK
+CCFLAGS =	-Ofast -g -march=native -mprefer-vector-width=512 -fno-math-errno -ffinite-math-only -funroll-loops -fno-inline-functions -fno-omit-frame-pointer -DMPICH_IGNORE_CXX_SEEK -fopenmp -DNOCHUNK
 LINK =		mpicxx 
 LINKFLAGS =	-O3 -fopenmp
 USRLIB = 	
