@@ -23,6 +23,7 @@ Rapport des différentes tentatives d'optimisation du projet `miniMD`.
    en dehors de la boucle (déjà optimisé par GCC)
 2. Réorganisation des multiplications pour réduire
    les dépendances dans le calcul de `sr6` et `force`
+3. Directive `__restrict` sur les pointeurs `x` et `f`
 
 **Résultats**
 

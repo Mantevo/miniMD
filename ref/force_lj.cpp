@@ -174,8 +174,8 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
 {
   const int nlocal = atom.nlocal;
   const int nall = atom.nlocal + atom.nghost;
-  const MMD_float* const x = atom.x;
-  MMD_float* const f = atom.f;
+  const MMD_float* __restrict const x = atom.x;
+  MMD_float* __restrict const f = atom.f;
   const int* const type = atom.type;
 
   // clear force on own and ghost atoms
