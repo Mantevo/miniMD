@@ -35,3 +35,23 @@ Rapport des différentes tentatives d'optimisation du projet `miniMD`.
 Résultats physiques affichés identiques.
 Aucun gain clair sur les deux mesures par version.
 Les modifications ne sont pas retenues.
+
+## Optimisation 3 - `force_lj.cpp:l239-258`
+
+1. Vérification de l'égalité des paramètres LJ
+2. Extraction des paramètres `cutforcesq`, `sigma6` et `epsilon`
+   en dehors des boucles lorsqu'ils sont identiques
+3. Suppression du calcul de `type_ij` dans la boucle interne
+
+**Résultats**
+
+|          | Instructions | Vectorisation | Efficacité | Cycles L1 | Temps force |
+|----------|--------------|---------------|------------|-----------|-------------|
+| Baseline | `32.5`       | `22%`         | `61%`      | `4.31`    | `-`         |
+| Optim 3  | `27`         | `24%`         | `62%`      | `4.06`    | `-4.77%`    |
+
+Résultats physiques affichés identiques.
+Gain médian de 2.23% sur le temps force.
+Tests sur la baseline indépendante.
+Optimisation à vérifier sur la version du groupe.
+Cas des paramètres différents non testé.
