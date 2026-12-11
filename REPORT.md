@@ -16,3 +16,22 @@ Rapport des différentes tentatives d'optimisation du projet `miniMD`.
 |----------|-------------------------|------------------------------|
 | Baseline | `0%`                    | `19.44`                      |
 | Optimisé | `33.33%`                | `30.56`                      |
+
+## Boucle `force_lj.cpp:l221-242`
+
+1. Extraction du calcul invariant `type_i * ntypes`
+   en dehors de la boucle (déjà optimisé par GCC)
+2. Réorganisation des multiplications pour réduire
+   les dépendances dans le calcul de `sr6` et `force`
+
+**Résultats**
+
+|          | Vectorisation | Efficacité | Cycles L1 | Temps force |
+|----------|---------------|------------|-----------|-------------|
+| Baseline | `22%`         | `61%`      | `4.31`    | `-`         |
+| Optim 1  | `22%`         | `61%`      | `4.31`    | `+2.44%`    |
+| Optim 2  | `22%`         | `61%`      | `4.31`    | `-0.36%`    |
+
+Résultats physiques affichés identiques.
+Aucun gain clair sur les deux mesures par version.
+Les modifications ne sont pas retenues.
