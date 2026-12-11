@@ -195,6 +195,7 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   //Round 7 : sigma6 et epsilon identiques pour tous les types (ljs.cpp l.300-303)
   const MMD_float sigma6_0 = sigma6[0];
   const MMD_float epsilon_0 = epsilon[0];
+  const MMD_float fourty_eight_eps0 = 48.0 * epsilon_0;
 
   for(int i = 0; i < nlocal; i++) {
     const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
@@ -222,7 +223,7 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
       if(rsq < cutforcesq0) {
         const MMD_float sr2 = 1.0 / rsq;
         const MMD_float sr6 = sr2 * sr2 * sr2 * sigma6_0;
-        const MMD_float force = 48.0 * sr6 * (sr6 - 0.5) * sr2 * epsilon_0;
+        const MMD_float force = fourty_eight_eps0 * sr6 * (sr6 - 0.5) * sr2;
 
         fix += delx * force;
         fiy += dely * force;
