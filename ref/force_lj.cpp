@@ -196,6 +196,10 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   const MMD_float sigma6_0 = sigma6[0];
   const MMD_float epsilon_0 = epsilon[0];
   const MMD_float fourty_eight_eps0 = 48.0 * epsilon_0;
+  const MMD_float c12 = fourty_eight_eps0 * sigma6_0 * sigma6_0;
+  const MMD_float c6  = 0.5 * fourty_eight_eps0 * sigma6_0;
+  const MMD_float e12 = 4.0 * epsilon_0 * sigma6_0 * sigma6_0;
+  const MMD_float e6  = 4.0 * epsilon_0 * sigma6_0;
 
   for(int i = 0; i < nlocal; i++) {
     const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
@@ -222,8 +226,10 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
       //Nouveau Changement
       if(rsq < cutforcesq0) {
         const MMD_float sr2 = 1.0 / rsq;
-        const MMD_float sr6 = sr2 * sr2 * sr2 * sigma6_0;
-        const MMD_float force = fourty_eight_eps0 * sr6 * (sr6 - 0.5) * sr2;
+        const MMD_float sr4 = sr2 * sr2;
+        const MMD_float sr6 = sr4 * sr2;
+        const MMD_float sr8 = sr4 * sr4;
+        const MMD_float force = sr8 * (c12 * sr6 - c6);
 
         fix += delx * force;
         fiy += dely * force;
@@ -237,7 +243,7 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
 
         if(EVFLAG) {
           const MMD_float scale = (GHOST_NEWTON || j < nlocal) ? 1.0 : 0.5;
-          t_energy += scale * (4.0 * sr6 * (sr6 - 1.0)) * epsilon_0;
+          t_energy += scale * sr6 * (e12 * sr6 - e6);
           t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
         }
 
