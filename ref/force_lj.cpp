@@ -196,6 +196,7 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   const MMD_float sigma6_0 = sigma6[0];
   const MMD_float epsilon_0 = epsilon[0];
   const MMD_float fourty_eight_eps0 = 48.0 * epsilon_0;
+  //Optim 5 : precalcul des constantes
   const MMD_float c12 = fourty_eight_eps0 * sigma6_0 * sigma6_0;
   const MMD_float c6  = 0.5 * fourty_eight_eps0 * sigma6_0;
   const MMD_float e12 = 4.0 * epsilon_0 * sigma6_0 * sigma6_0;
@@ -208,14 +209,91 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
     const MMD_float ytmp = x[i * PAD + 1];
     const MMD_float ztmp = x[i * PAD + 2];
 
-    MMD_float fix = 0.0;
-    MMD_float fiy = 0.0;
-    MMD_float fiz = 0.0;
+    // Optim 6 : deux groupes d'accumulateurs pour reduire les dependances
+    MMD_float fix0 = 0.0;
+    MMD_float fiy0 = 0.0;
+    MMD_float fiz0 = 0.0;
+
+    MMD_float fix1 = 0.0;
+    MMD_float fiy1 = 0.0;
+    MMD_float fiz1 = 0.0;
+
+    int k = 0;
 
 #ifdef USE_SIMD
-    #pragma simd reduction (+: fix,fiy,fiz)
+    #pragma simd reduction (+: fix0,fiy0,fiz0,fix1,fiy1,fiz1)
 #endif
-    for(int k = 0; k < numneighs; k++) {
+
+    // Traitement de deux voisins par iteration
+    for(; k + 1 < numneighs; k += 2) {
+
+      //Premier voisin
+      const int j0 = neighs[k];
+      const int jp0 = j0 * PAD;
+      const MMD_float delx0 = xtmp - x[jp0 + 0];
+      const MMD_float dely0 = ytmp - x[jp0 + 1];
+      const MMD_float delz0 = ztmp - x[jp0 + 2];
+      const MMD_float rsq0 = delx0 * delx0 + dely0 * dely0 + delz0 * delz0;
+
+      if(rsq0 < cutforcesq0) {
+        const MMD_float sr2 = 1.0 / rsq0;
+        const MMD_float sr4 = sr2 * sr2;
+        const MMD_float sr6 = sr4 * sr2;
+        const MMD_float sr8 = sr4 * sr4;
+        const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+        fix0 += delx0 * force;
+        fiy0 += dely0 * force;
+        fiz0 += delz0 * force;
+
+        if(GHOST_NEWTON || j0 < nlocal) {
+          f[jp0 + 0] -= delx0 * force;
+          f[jp0 + 1] -= dely0 * force;
+          f[jp0 + 2] -= delz0 * force;
+        }
+
+        if(EVFLAG) {
+          const MMD_float scale = (GHOST_NEWTON || j0 < nlocal) ? 1.0 : 0.5;
+          t_energy += scale * sr6 * (e12 * sr6 - e6);
+          t_virial += scale * (delx0 * delx0 + dely0 * dely0 + delz0 * delz0) * force;
+        }
+      }
+
+      // Deuxieme voisin
+      const int j1 = neighs[k + 1];
+      const int jp1 = j1 * PAD;
+      const MMD_float delx1 = xtmp - x[jp1 + 0];
+      const MMD_float dely1 = ytmp - x[jp1 + 1];
+      const MMD_float delz1 = ztmp - x[jp1 + 2];
+      const MMD_float rsq1 = delx1 * delx1 + dely1 * dely1 + delz1 * delz1;
+
+      if(rsq1 < cutforcesq0) {
+        const MMD_float sr2 = 1.0 / rsq1;
+        const MMD_float sr4 = sr2 * sr2;
+        const MMD_float sr6 = sr4 * sr2;
+        const MMD_float sr8 = sr4 * sr4;
+        const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+        fix1 += delx1 * force;
+        fiy1 += dely1 * force;
+        fiz1 += delz1 * force;
+
+        if(GHOST_NEWTON || j1 < nlocal) {
+          f[jp1 + 0] -= delx1 * force;
+          f[jp1 + 1] -= dely1 * force;
+          f[jp1 + 2] -= delz1 * force;
+        }
+
+        if(EVFLAG) {
+          const MMD_float scale = (GHOST_NEWTON || j1 < nlocal) ? 1.0 : 0.5;
+          t_energy += scale * sr6 * (e12 * sr6 - e6);
+          t_virial += scale * (delx1 * delx1 + dely1 * dely1 + delz1 * delz1) * force;
+        }
+      }
+    }
+
+    // Dernier voisin si le nombre de voisins est impair
+    for(; k < numneighs; k++) {
       const int j = neighs[k];
       const int jp = j * PAD;
       const MMD_float delx = xtmp - x[jp + 0];
@@ -223,7 +301,6 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
       const MMD_float delz = ztmp - x[jp + 2];
       const MMD_float rsq = delx * delx + dely * dely + delz * delz;
 
-      //Nouveau Changement
       if(rsq < cutforcesq0) {
         const MMD_float sr2 = 1.0 / rsq;
         const MMD_float sr4 = sr2 * sr2;
@@ -231,9 +308,9 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
         const MMD_float sr8 = sr4 * sr4;
         const MMD_float force = sr8 * (c12 * sr6 - c6);
 
-        fix += delx * force;
-        fiy += dely * force;
-        fiz += delz * force;
+        fix0 += delx * force;
+        fiy0 += dely * force;
+        fiz0 += delz * force;
 
         if(GHOST_NEWTON || j < nlocal) {
           f[jp + 0] -= delx * force;
@@ -246,13 +323,13 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
           t_energy += scale * sr6 * (e12 * sr6 - e6);
           t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
         }
-
       }
     }
 
-    f[i * PAD + 0] += fix;
-    f[i * PAD + 1] += fiy;
-    f[i * PAD + 2] += fiz;
+    // Somme des deux groupes d'accumulateurs
+    f[i * PAD + 0] += fix0 + fix1;
+    f[i * PAD + 1] += fiy0 + fiy1;
+    f[i * PAD + 2] += fiz0 + fiz1;
 
   }
 
@@ -265,8 +342,8 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
 //  -MPI + OpenMP (atomics for fj update)
 //  -use temporary variable for summing up fi
 //  -enables vectorization by:
-//    -getting rid of 2d pointers
-//    -use pragma simd to force vectorization of inner loop (not currently supported due to OpenMP atomics
+//  -getting rid of 2d pointers
+//  -use pragma simd to force vectorization of inner loop (not currently supported due to OpenMP atomics
 template<int EVFLAG, int GHOST_NEWTON>
 void ForceLJ::compute_halfneigh_threaded(Atom &atom, Neighbor &neighbor, int me)
 {

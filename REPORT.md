@@ -53,5 +53,21 @@ Passage de 7 à 5 instructions pour le calcul de la force après la division.
 Apparition de l'instruction `FNMSUB`.
 Résultats physiques affichés identiques.
 Boucle toujours non vectorisée selon GCC.
-Tests sur ARM64 (`ec4ce7c`),
-Optimisation proposée, à valider sur x86.
+
+## Optimisation 6 - Accumulateurs indépendants
+
+1. Deux groupes d'accumulateurs indépendants
+2. Déroulage de la boucle par 2
+
+**Résultats**
+
+|             | Instructions | Vectorisation | Efficacité | Cycles L1 | Temps force |
+|-------------|--------------|---------------|------------|-----------|-------------|
+| Optim 5     | `48.00`      | `25%`         | `60%`      | `7.13`    | `-`         |
+| Optim 5 + 6 | `46.50`      | `24%`         | `59%`      | `6.97`    | `-1.96%`    |
+
+Conservation des instructions `FNMSUB`.
+Registres d'accumulation indépendants.
+Résultats physiques affichés identiques.
+Boucle toujours non vectorisée.
+
