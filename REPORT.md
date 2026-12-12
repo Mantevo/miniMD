@@ -71,3 +71,22 @@ Registres d'accumulation indépendants.
 Résultats physiques affichés identiques.
 Boucle toujours non vectorisée.
 
+## Optimisation 7 - Padding des données
+
+1. Activation de `PAD4` dans `Makefile.openmpi`
+2. Passage de 3 à 4 éléments par atome
+
+**Résultats**
+
+|         | Instructions | Vectorisation | Efficacité | Cycles L1 | Temps force |
+|---------|--------------|---------------|------------|-----------|-------------|
+| Optim 6 | `46.50`      | `24%`         | `59%`      | `6.97`    | `-`         |
+| Optim 7 | `46.50`      | `24%`         | `59%`      | `6.97`    | `-3.62%`    |
+
+Résultats physiques affichés identiques.
+Remplacement de `ADD` par `UBFM` dans le calcul des indices.
+Pas d'amélioration de la vectorisation.
+Augmentation de 33,33% de l'espace par atome dans les tableaux concernés.（3->4）
+
+Temps force médian sur cinq mesures : -3.62%.
+Temps total médian : -2.44%.
