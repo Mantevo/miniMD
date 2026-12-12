@@ -37,25 +37,6 @@ Résultats physiques affichés identiques.
 Aucun gain clair sur les deux mesures par version.
 Les modifications ne sont pas retenues.
 
-## Optimisation 3 - `force_lj.cpp:l239-258`
-
-1. Vérification de l'égalité des paramètres LJ
-2. Extraction de `cutforcesq`, `sigma6` et `epsilon` en dehors des boucles
-3. Suppression du calcul de `type_ij` dans la boucle interne
-
-**Résultats**
-
-|          | Vectorisation | Efficacité | Cycles L1 | Temps force |
-|----------|---------------|------------|-----------|-------------|
-| Baseline | `22%`         | `61%`      | `4.31`    | `-`         |
-| Optim 3  | `24%`         | `62%`      | `4.06`    | `-4.77%`    |
-
-Tests sur la baseline indépendante.
-Gain médian de 2.23% sur le temps force.
-Résultats physiques affichés identiques.
-Cas des paramètres différents non testé.
-Optimisation similaire déjà présente dans la version du groupe.
-
 ## Optimisation 4 - `force_lj.cpp:l212-235`
 
 1. Remplacement du test de coupure par un masque
