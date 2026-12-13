@@ -235,14 +235,19 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
       const MMD_float ytmp = x[i * PAD + 1];
       const MMD_float ztmp = x[i * PAD + 2];
 
-      MMD_float fix = 0.0;
-      MMD_float fiy = 0.0;
-      MMD_float fiz = 0.0;
+      // Optim 6 : deux accumulateurs independants
+      MMD_float fix0 = 0.0;
+      MMD_float fiy0 = 0.0;
+      MMD_float fiz0 = 0.0;
 
-#ifdef USE_SIMD
-      #pragma simd reduction (+: fix,fiy,fiz)
-#endif
-      for(int k = 0; k < numneighs; k++) {
+      MMD_float fix1 = 0.0;
+      MMD_float fiy1 = 0.0;
+      MMD_float fiz1 = 0.0;
+
+      // Optim 6 : deroulage de la boucle par 2
+      int k = 0;
+
+      for(; k + 1 < numneighs; k += 2) {
         const int j = neighs[k];
         const MMD_float delx = xtmp - x[j * PAD + 0];
         const MMD_float dely = ytmp - x[j * PAD + 1];
@@ -257,9 +262,9 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
           const MMD_float sr8 = sr4 * sr4;
           const MMD_float force = sr8 * (c12 * sr6 - c6);
 
-          fix += delx * force;
-          fiy += dely * force;
-          fiz += delz * force;
+          fix0 += delx * force;
+          fiy0 += dely * force;
+          fiz0 += delz * force;
 
           if(GHOST_NEWTON || j < nlocal) {
             f[j * PAD + 0] -= delx * force;
@@ -274,11 +279,75 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
             t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
           }
         }
+
+        // Optim 6 : calcul du deuxieme voisin
+        const int j1 = neighs[k + 1];
+        const MMD_float delx1 = xtmp - x[j1 * PAD + 0];
+        const MMD_float dely1 = ytmp - x[j1 * PAD + 1];
+        const MMD_float delz1 = ztmp - x[j1 * PAD + 2];
+        const MMD_float rsq1 = delx1 * delx1 + dely1 * dely1 + delz1 * delz1;
+
+        if(rsq1 < cutforcesq0) {
+          const MMD_float sr2 = 1.0 / rsq1;
+          const MMD_float sr4 = sr2 * sr2;
+          const MMD_float sr6 = sr4 * sr2;
+          const MMD_float sr8 = sr4 * sr4;
+          const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+          fix1 += delx1 * force;
+          fiy1 += dely1 * force;
+          fiz1 += delz1 * force;
+
+          if(GHOST_NEWTON || j1 < nlocal) {
+            f[j1 * PAD + 0] -= delx1 * force;
+            f[j1 * PAD + 1] -= dely1 * force;
+            f[j1 * PAD + 2] -= delz1 * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j1 < nlocal) ? 1.0 : 0.5;
+            t_energy += scale * sr6 * (e12 * sr6 - e6);
+            t_virial += scale * (delx1 * delx1 + dely1 * dely1 + delz1 * delz1) * force;
+          }
+        }
+      }
+      // Optim 6 : traitement du dernier voisin
+      for(; k < numneighs; k++) {
+        const int j = neighs[k];
+        const MMD_float delx = xtmp - x[j * PAD + 0];
+        const MMD_float dely = ytmp - x[j * PAD + 1];
+        const MMD_float delz = ztmp - x[j * PAD + 2];
+        const MMD_float rsq = delx * delx + dely * dely + delz * delz;
+
+        if(rsq < cutforcesq0) {
+          const MMD_float sr2 = 1.0 / rsq;
+          const MMD_float sr4 = sr2 * sr2;
+          const MMD_float sr6 = sr4 * sr2;
+          const MMD_float sr8 = sr4 * sr4;
+          const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+          fix0 += delx * force;
+          fiy0 += dely * force;
+          fiz0 += delz * force;
+
+          if(GHOST_NEWTON || j < nlocal) {
+            f[j * PAD + 0] -= delx * force;
+            f[j * PAD + 1] -= dely * force;
+            f[j * PAD + 2] -= delz * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j < nlocal) ? 1.0 : 0.5;
+            t_energy += scale * sr6 * (e12 * sr6 - e6);
+            t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
+          }
+        }
       }
 
-      f[i * PAD + 0] += fix;
-      f[i * PAD + 1] += fiy;
-      f[i * PAD + 2] += fiz;
+      // Optim 6 : regroupement des accumulateurs
+      f[i * PAD + 0] += fix0 + fix1;
+      f[i * PAD + 1] += fiy0 + fiy1;
+      f[i * PAD + 2] += fiz0 + fiz1;
     }
 
     eng_vdwl += t_energy;
