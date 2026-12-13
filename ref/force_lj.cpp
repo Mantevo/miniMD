@@ -203,6 +203,79 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   MMD_float t_energy = 0;
   MMD_float t_virial = 0;
 
+  // Optim 3 : verification des parametres LJ
+  bool uniform_params = true;
+  const int ntypes_sq = ntypes * ntypes;
+
+  for(int idx = 1; idx < ntypes_sq; idx++) {
+    if(cutforcesq[idx] != cutforcesq[0] ||
+       sigma6[idx] != sigma6[0] ||
+       epsilon[idx] != epsilon[0]) {
+      uniform_params = false;
+      break;
+    }
+  }
+  // Optim 3 : cas ou les parametres LJ sont identiques
+  if(uniform_params) {
+    const MMD_float cutforcesq0 = cutforcesq[0];
+    const MMD_float sigma6_0 = sigma6[0];
+    const MMD_float epsilon0 = epsilon[0];
+
+    for(int i = 0; i < nlocal; i++) {
+      const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
+      const int numneighs = neighbor.numneigh[i];
+      const MMD_float xtmp = x[i * PAD + 0];
+      const MMD_float ytmp = x[i * PAD + 1];
+      const MMD_float ztmp = x[i * PAD + 2];
+
+      MMD_float fix = 0.0;
+      MMD_float fiy = 0.0;
+      MMD_float fiz = 0.0;
+
+#ifdef USE_SIMD
+      #pragma simd reduction (+: fix,fiy,fiz)
+#endif
+      for(int k = 0; k < numneighs; k++) {
+        const int j = neighs[k];
+        const MMD_float delx = xtmp - x[j * PAD + 0];
+        const MMD_float dely = ytmp - x[j * PAD + 1];
+        const MMD_float delz = ztmp - x[j * PAD + 2];
+        const MMD_float rsq = delx * delx + dely * dely + delz * delz;
+
+        if(rsq < cutforcesq0) {
+          const MMD_float sr2 = 1.0 / rsq;
+          const MMD_float sr6 = sr2 * sr2 * sr2 * sigma6_0;
+          const MMD_float force = 48.0 * sr6 * (sr6 - 0.5) * sr2 * epsilon0;
+
+          fix += delx * force;
+          fiy += dely * force;
+          fiz += delz * force;
+
+          if(GHOST_NEWTON || j < nlocal) {
+            f[j * PAD + 0] -= delx * force;
+            f[j * PAD + 1] -= dely * force;
+            f[j * PAD + 2] -= delz * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j < nlocal) ? 1.0 : 0.5;
+            t_energy += scale * (4.0 * sr6 * (sr6 - 1.0)) * epsilon0;
+            t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
+          }
+        }
+      }
+
+      f[i * PAD + 0] += fix;
+      f[i * PAD + 1] += fiy;
+      f[i * PAD + 2] += fiz;
+    }
+
+    eng_vdwl += t_energy;
+    virial += t_virial;
+    return;
+  }
+
+  // Cas general : conservation du calcul original
   for(int i = 0; i < nlocal; i++) {
     const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
     const int numneighs = neighbor.numneigh[i];
