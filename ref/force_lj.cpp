@@ -203,6 +203,159 @@ void ForceLJ::compute_halfneigh(Atom &atom, Neighbor &neighbor, int me)
   MMD_float t_energy = 0;
   MMD_float t_virial = 0;
 
+  // Optim 3 : verification des parametres LJ
+  bool uniform_params = true;
+  const int ntypes_sq = ntypes * ntypes;
+
+  for(int idx = 1; idx < ntypes_sq; idx++) {
+    if(cutforcesq[idx] != cutforcesq[0] ||
+       sigma6[idx] != sigma6[0] ||
+       epsilon[idx] != epsilon[0]) {
+      uniform_params = false;
+      break;
+    }
+  }
+  // Optim 3 : cas ou les parametres LJ sont identiques
+  if(uniform_params) {
+    const MMD_float cutforcesq0 = cutforcesq[0];
+    const MMD_float sigma6_0 = sigma6[0];
+    const MMD_float epsilon0 = epsilon[0];
+
+    // Optim 5 : precalcul des constantes LJ
+    const MMD_float eps48 = 48.0 * epsilon0;
+    const MMD_float c12 = eps48 * sigma6_0 * sigma6_0;
+    const MMD_float c6 = 0.5 * eps48 * sigma6_0;
+    const MMD_float e12 = 4.0 * epsilon0 * sigma6_0 * sigma6_0;
+    const MMD_float e6 = 4.0 * epsilon0 * sigma6_0;
+
+    for(int i = 0; i < nlocal; i++) {
+      const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
+      const int numneighs = neighbor.numneigh[i];
+      const MMD_float xtmp = x[i * PAD + 0];
+      const MMD_float ytmp = x[i * PAD + 1];
+      const MMD_float ztmp = x[i * PAD + 2];
+
+      // Optim 6 : deux accumulateurs independants
+      MMD_float fix0 = 0.0;
+      MMD_float fiy0 = 0.0;
+      MMD_float fiz0 = 0.0;
+
+      MMD_float fix1 = 0.0;
+      MMD_float fiy1 = 0.0;
+      MMD_float fiz1 = 0.0;
+
+      // Optim 6 : deroulage de la boucle par 2
+      int k = 0;
+
+      for(; k + 1 < numneighs; k += 2) {
+        const int j = neighs[k];
+        const MMD_float delx = xtmp - x[j * PAD + 0];
+        const MMD_float dely = ytmp - x[j * PAD + 1];
+        const MMD_float delz = ztmp - x[j * PAD + 2];
+        const MMD_float rsq = delx * delx + dely * dely + delz * delz;
+
+        if(rsq < cutforcesq0) {
+          // Optim 5 : simplification du calcul de la force LJ
+          const MMD_float sr2 = 1.0 / rsq;
+          const MMD_float sr4 = sr2 * sr2;
+          const MMD_float sr6 = sr4 * sr2;
+          const MMD_float sr8 = sr4 * sr4;
+          const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+          fix0 += delx * force;
+          fiy0 += dely * force;
+          fiz0 += delz * force;
+
+          if(GHOST_NEWTON || j < nlocal) {
+            f[j * PAD + 0] -= delx * force;
+            f[j * PAD + 1] -= dely * force;
+            f[j * PAD + 2] -= delz * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j < nlocal) ? 1.0 : 0.5;
+            // Optim 5 : simplification du calcul de l'energie
+            t_energy += scale * sr6 * (e12 * sr6 - e6);
+            t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
+          }
+        }
+
+        // Optim 6 : calcul du deuxieme voisin
+        const int j1 = neighs[k + 1];
+        const MMD_float delx1 = xtmp - x[j1 * PAD + 0];
+        const MMD_float dely1 = ytmp - x[j1 * PAD + 1];
+        const MMD_float delz1 = ztmp - x[j1 * PAD + 2];
+        const MMD_float rsq1 = delx1 * delx1 + dely1 * dely1 + delz1 * delz1;
+
+        if(rsq1 < cutforcesq0) {
+          const MMD_float sr2 = 1.0 / rsq1;
+          const MMD_float sr4 = sr2 * sr2;
+          const MMD_float sr6 = sr4 * sr2;
+          const MMD_float sr8 = sr4 * sr4;
+          const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+          fix1 += delx1 * force;
+          fiy1 += dely1 * force;
+          fiz1 += delz1 * force;
+
+          if(GHOST_NEWTON || j1 < nlocal) {
+            f[j1 * PAD + 0] -= delx1 * force;
+            f[j1 * PAD + 1] -= dely1 * force;
+            f[j1 * PAD + 2] -= delz1 * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j1 < nlocal) ? 1.0 : 0.5;
+            t_energy += scale * sr6 * (e12 * sr6 - e6);
+            t_virial += scale * (delx1 * delx1 + dely1 * dely1 + delz1 * delz1) * force;
+          }
+        }
+      }
+      // Optim 6 : traitement du dernier voisin
+      for(; k < numneighs; k++) {
+        const int j = neighs[k];
+        const MMD_float delx = xtmp - x[j * PAD + 0];
+        const MMD_float dely = ytmp - x[j * PAD + 1];
+        const MMD_float delz = ztmp - x[j * PAD + 2];
+        const MMD_float rsq = delx * delx + dely * dely + delz * delz;
+
+        if(rsq < cutforcesq0) {
+          const MMD_float sr2 = 1.0 / rsq;
+          const MMD_float sr4 = sr2 * sr2;
+          const MMD_float sr6 = sr4 * sr2;
+          const MMD_float sr8 = sr4 * sr4;
+          const MMD_float force = sr8 * (c12 * sr6 - c6);
+
+          fix0 += delx * force;
+          fiy0 += dely * force;
+          fiz0 += delz * force;
+
+          if(GHOST_NEWTON || j < nlocal) {
+            f[j * PAD + 0] -= delx * force;
+            f[j * PAD + 1] -= dely * force;
+            f[j * PAD + 2] -= delz * force;
+          }
+
+          if(EVFLAG) {
+            const MMD_float scale = (GHOST_NEWTON || j < nlocal) ? 1.0 : 0.5;
+            t_energy += scale * sr6 * (e12 * sr6 - e6);
+            t_virial += scale * (delx * delx + dely * dely + delz * delz) * force;
+          }
+        }
+      }
+
+      // Optim 6 : regroupement des accumulateurs
+      f[i * PAD + 0] += fix0 + fix1;
+      f[i * PAD + 1] += fiy0 + fiy1;
+      f[i * PAD + 2] += fiz0 + fiz1;
+    }
+
+    eng_vdwl += t_energy;
+    virial += t_virial;
+    return;
+  }
+
+  // Cas general : conservation du calcul original
   for(int i = 0; i < nlocal; i++) {
     const int* const neighs = &neighbor.neighbors[i * neighbor.maxneighs];
     const int numneighs = neighbor.numneigh[i];
